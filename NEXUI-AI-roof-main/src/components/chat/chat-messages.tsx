@@ -18,6 +18,26 @@ function parseMarkdown(text: string): React.ReactNode[] {
   while (i < lines.length) {
     const line = lines[i]
 
+    // Agent Logs (🤖, 📝, 🎨, 💻)
+    const agentMatch = line.match(/^([🤖📝🎨💻])\s+(.+)$/)
+    if (agentMatch) {
+      const icon = agentMatch[1]
+      const text = agentMatch[2]
+      elements.push(
+        <motion.div
+          key={key++}
+          initial={{ opacity: 0, x: -10 }}
+          animate={{ opacity: 1, x: 0 }}
+          className="flex items-center gap-3 py-2 px-3 my-1 rounded-lg bg-white/[0.03] border border-white/[0.05] group"
+        >
+          <span className="text-lg animate-pulse">{icon}</span>
+          <span className="text-xs font-medium text-neutral-300 group-hover:text-white transition-colors">{text}</span>
+          <div className="ml-auto w-1 h-1 rounded-full bg-cyan-500 animate-ping" />
+        </motion.div>
+      )
+      i++; continue
+    }
+
     // Thinking blocks
     if (line.startsWith('<thinking>') || line === '<think>') {
       const thinkLines: string[] = []

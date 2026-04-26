@@ -67,13 +67,13 @@ export function extractCodeFiles(messages: { role: string; content: string }[]):
       extractedFromClean = extractFromText(msg.content, seen)
     }
 
-    // Add unique files
+    // Add unique files (Ignore orchestrator logs)
     for (const f of extractedFromClean) {
+      if (f.filename === 'orchestrator_status.log') continue
       files.push(f)
     }
     
     // If we found files in this message, STOP and return only these files.
-    // This prevents older CSS/JS from previous prompts from bleeding into the new preview.
     if (files.length > 0) {
       return files
     }
@@ -253,9 +253,6 @@ function buildPreviewHTML(files: CodeFile[]): string {
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Inter', sans-serif; }
-  </style>
-</head>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a0a0a; color: #e5e5e5; padding: 24px; }
     pre { background: #141414; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 20px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
     code { font-family: 'Fira Code', 'Cascadia Code', monospace; }

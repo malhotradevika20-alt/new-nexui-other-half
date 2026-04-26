@@ -466,7 +466,18 @@ CRITICAL REQUIREMENTS:
 - Make it responsive and interactive`
   }
 
-  // 1. Try requested provider specifically
+  // 1. CRITICAL: If an image is present, WE MUST USE GEMINI (The Vision Engine).
+  // Other models like Qwen/Mistral cannot "see" images yet.
+  if (req.image) {
+    try {
+      const visionRes = await streamGemini({ ...req, model: 'gemini-1.5-pro-preview' }, systemPrompt, enhancedMessage)
+      if (visionRes) return visionRes
+    } catch (e) {
+      console.warn("[Vision-Fallback] Gemini failed, attempting next tier...")
+    }
+  }
+
+  // 2. Try requested provider specifically (for text-only tasks)
   const isGroq = GROQ_MODEL_MAP[req.model]
   const isGemini = req.model.startsWith('gemini-')
   const isNvidia = NVIDIA_MODEL_MAP[req.model]
@@ -518,28 +529,38 @@ async function streamMultiAgentUI(req: CodeRequest): Promise<Response> {
         sendCode('🤖 Orchestrator Initiated: Analyzing UI Request...\n')
 
         // ─── AGENT 1: Content & Planning ───
-        sendCode('📝 Content Agent: Writing professional copy and planning layout...\n')
+        sendCode('📝 Content Agent: Using Magistral Small to craft professional copy...\n')
 
         let uiPlan = null
-        const groqKey = process.env.GROQ_API_KEY
-        if (groqKey) {
-          const planPrompt = `You are an expert UX Designer. The user wants to build: "${req.message}".
+        const magistralKey = process.env.NVIDIA_API_KEY_MAGISTRAL
+        if (magistralKey) {
+          const planPrompt = `You are an expert UX Copywriter and Designer. The user wants to build: "${req.message}".
 Respond ONLY with a valid JSON object containing:
 {
   "copywriting": "A detailed 2-3 sentence description of the content and structure.",
   "color_palette": "Describe the exact modern color palette to use (e.g., 'slate-950 background with purple-500 gradients')",
-  "image_prompts": ["A highly detailed prompt for a beautiful 800x600 image to feature on the site", "Another image prompt for a secondary section"]
-}`
+  "image_prompts": [
+    "Detailed prompt for Hero image", 
+    "Detailed prompt for Product 1", 
+    "Detailed prompt for Product 2", 
+    "Detailed prompt for Feature 1", 
+    "Detailed prompt for Feature 2", 
+    "Detailed prompt for Gallery image 1",
+    "Detailed prompt for Gallery image 2",
+    "Detailed prompt for Background/Secondary image"
+  ]
+}
+Please provide at least 6-8 distinct image prompts to ensure a full, rich UI.`
 
           try {
-            const planRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            const planRes = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${groqKey}`
+                'Authorization': `Bearer ${magistralKey}`
               },
               body: JSON.stringify({
-                model: 'llama-3.3-70b-versatile',
+                model: 'mistralai/magistral-small-2506',
                 messages: [{ role: 'user', content: planPrompt }],
                 temperature: 0.7,
                 response_format: { type: "json_object" }
@@ -557,14 +578,16 @@ Respond ONLY with a valid JSON object containing:
         // ─── AGENT 2: Asset Generation ───
         const imageUrls: string[] = []
         if (uiPlan?.image_prompts?.length) {
-          sendCode('🎨 Asset Agent: Generating photorealistic images via Pollinations.ai...\n')
+          sendCode(`🎨 Asset Agent: Generating ${uiPlan.image_prompts.length} high-quality custom assets...\n`)
+          let count = 1
           for (const prompt of uiPlan.image_prompts) {
-            // Pollinations is synchronous via URL, no need to wait, just generate the URL
-            const encodedPrompt = encodeURIComponent(prompt + " photorealistic, highly detailed, modern UI asset, professional")
-            imageUrls.push(`https://image.pollinations.ai/prompt/${encodedPrompt}?width=800&height=600&nologo=true`)
+            sendCode(`   ↳ Creating asset ${count}/${uiPlan.image_prompts.length}...\n`)
+            const encodedPrompt = encodeURIComponent(prompt + " photorealistic, highly detailed, modern UI asset, professional, high quality")
+            imageUrls.push(`https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=768&nologo=true`)
+            count++
+            // Add a very small delay for UX so the user can see the progress pings
+            await new Promise(r => setTimeout(r, 400))
           }
-          // Add a slight delay so the user can read the status
-          await new Promise(r => setTimeout(r, 1200))
         }
 
         // ─── AGENT 3: UI / Code Generation ───
@@ -575,23 +598,25 @@ Respond ONLY with a valid JSON object containing:
         let enhancedMessage = `${req.message}
 
 CRITICAL REQUIREMENTS — Follow ALL of these strictly:
-1. You MUST split your code into EXACTLY these THREE separate labeled blocks (do not add any other files):
-   - \`\`\`html:index.html — The main HTML page (with <!DOCTYPE html> to </html>)
-   - \`\`\`css:styles.css — All custom CSS, animations, and overrides
-   - \`\`\`javascript:main.js — All interactive logic and event listeners
-2. NEVER generate package.json, tailwind.config.js, vite.config.js, or any other build/config files. ONLY the 3 files above.
-3. Do NOT embed CSS or JS inside the HTML file. Keep them completely separate!
-4. Include Tailwind CSS via CDN in the HTML <head> (e.g., <script src="https://cdn.tailwindcss.com"></script>). If you need custom tailwind colors, use the script tag to configure tailwind.config right in the HTML.
-5. Include Google Fonts (Inter or Outfit) and Font Awesome via CDN.
-6. Use a MODERN PREMIUM design pattern. Apply glassmorphism (backdrop-blur) and vibrant gradients.
-7. Add smooth hover animations and CSS transitions on ALL interactive elements.
-8. Ensure the layout is fully responsive.`
+1. **Multi-File Architecture (MANDATORY):** You MUST split your code into EXACTLY these separate labeled blocks:
+   - \`\`\`html:index.html — The main entry point. Use React via CDN (<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>).
+   - \`\`\`css:styles.css — All custom CSS, glassmorphism effects, and premium animations.
+   - \`\`\`javascript:main.js — The React component logic and interactivity.
+   - \`\`\`javascript:server.js — (Optional) Node.js/Express backend logic if requested.
+2. **Tech Stack:** Use Tailwind CSS (CDN), Lucide Icons, and Framer Motion-style CSS transitions.
+3. **Elegance & UX:** Design must be "World-Class" — use smooth scrolling, hover transforms, semi-transparent overlays, and refined typography.
+4. **No Build Files:** NEVER generate package.json or config files. Use the CDN approach for the Live Preview to work.
+5. **Node.js:** If you provide server.js, keep it concise and production-ready.`
 
         if (uiPlan) {
           enhancedMessage += `\n\nDESIGN GUIDELINES (Use these strictly):\n- Content/Structure: ${uiPlan.copywriting}\n- Color Palette: ${uiPlan.color_palette}`
         }
         if (imageUrls.length > 0) {
-          enhancedMessage += `\n\nIMAGE ASSETS (Embed these EXACT URLs in your HTML design):\n${imageUrls.map((url, i) => `${i + 1}. ${url}`).join('\n')}`
+          enhancedMessage += `\n\nREQUIRED IMAGE ASSETS:
+You MUST distribute these EXACT URLs across your design (Hero, Products, Gallery, etc.). Do NOT use placeholders:
+${imageUrls.map((url, i) => `- Image ${i + 1}: ${url}`).join('\n')}
+
+Use the first image for the Hero section, and the others for your product cards and gallery. Ensure every image slot in your design is filled with one of these real URLs.`
         }
 
         // Call the standard stream with the enhanced master prompt
